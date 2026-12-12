@@ -126,7 +126,7 @@ h1 .mark{
   border:1px solid var(--rule);padding:2px 8px;
 }
 .qid{font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
-.stem{font-size:17px;line-height:2;margin:0 0 26px;overflow-x:auto;overflow-y:hidden}
+.stem{font-size:17px;line-height:2;margin:0 0 22px;padding:6px 0 2px;overflow-x:auto;overflow-y:hidden}
 .stem .katex{font-size:1.02em}
 .texfallback{font-family:Consolas,monospace;font-size:.9em;background:var(--rule-soft);padding:0 4px}
 
@@ -279,7 +279,7 @@ h1 .mark{
 var TYPE={judge:"判断题",single:"单选题",blank:"填空题"};
 var SHORT={judge:"判断",single:"单选",blank:"填空"};
 var view=document.getElementById("view");
-var S={view:"home",mode:"seq",list:[],i:0,picked:null,shown:false,exam:null,answers:{},t0:0};
+var S={view:"home",mode:"seq",list:[],i:0,picked:null,shown:false,exam:null,answers:{},pr:{},t0:0};
 
 /* ---------- 工具 ---------- */
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
@@ -384,15 +384,58 @@ function questionBlock(q,ctx){
 
 function renderPractice(){
   var q=S.list[S.i];
+  var rec=S.pr.hasOwnProperty(S.i)?S.pr[S.i]:null;
+  S.shown = rec!==null;
+  S.picked = rec;
   var pct=((S.i+(S.shown?1:0))/S.list.length*100).toFixed(1);
+  var last=S.i===S.list.length-1;
   view.innerHTML=
     '<div class="bar"><button class="link" data-go="#/practice">← 退出练习</button>'+
       '<span class="bar-meta">第 '+((S.i+1))+' / '+S.list.length+' 题</span></div>'+
     '<div class="track"><i style="width:'+pct+'%"></i></div>'+
     '<article id="qbox">'+questionBlock(q,"practice")+'</article>'+
     '<div id="fb"></div>'+
-    '<div class="acts" id="acts"></div>';
+    '<div id="extra"></div>'+
+    '<div class="acts">'+
+      '<button class="btn ghost" id="prevQ"'+(S.i===0?" disabled":"")+'>上一题</button>'+
+      '<button class="btn" id="nextQ"'+(S.shown?"":" disabled")+'>'+(last?"看结果":"下一题")+'</button>'+
+      '<span class="spacer"></span><span class="bar-meta" id="prCount">已答 '+Object.keys(S.pr).length+' / '+S.list.length+'</span>'+
+    '</div>';
+  if(S.shown && q.t==="blank"){
+    var bi=view.querySelector("#blankIn");
+    if(bi)bi.value=rec;
+  }
   bindQuestion(q,"practice");
+  view.querySelector("#prevQ").addEventListener("click",function(){if(S.i>0){S.i--;render();}});
+  view.querySelector("#nextQ").addEventListener("click",function(){
+    if(!S.shown)return;
+    if(last){S.view="done";render();}else{S.i++;render();}
+  });
+  if(S.shown){paintPractice(q,isCorrect(q,S.picked));}
+}
+
+/* 练习模式下把判定结果画到界面上（也用于回看已答题目） */
+function paintPractice(q,ok){
+  var opts=view.querySelectorAll("[data-opt]");
+  var correctVal=(q.t==="judge")?!!q.a:q.a;
+  for(var i=0;i<opts.length;i++){
+    var raw=opts[i].getAttribute("data-opt");
+    var val=(q.t==="judge")?(raw==="1"):Number(raw);
+    opts[i].disabled=true;
+    if(val===correctVal)opts[i].classList.add("is-right");
+    if(val===S.picked&&!ok){opts[i].classList.remove("is-right");opts[i].classList.add("is-wrong");}
+  }
+  var inp=view.querySelector("#blankIn");
+  if(inp){inp.disabled=true;inp.classList.add(ok?"is-right":"is-wrong");}
+  var fb=view.querySelector("#fb");
+  if(fb)fb.innerHTML='<div class="fb '+(ok?"ok":"no")+'">'+(ok?"<b>答对了</b>":"<b>答错了</b>")+
+    '<div class="ans">正确答案：'+answerHTML(q)+"</div></div>";
+  var nx=view.querySelector("#nextQ");
+  if(nx)nx.disabled=false;
+  var cnt=view.querySelector("#prCount");
+  if(cnt)cnt.textContent="已答 "+Object.keys(S.pr).length+" / "+S.list.length;
+  var sub=view.querySelector("#submitBlank");
+  if(sub)sub.parentNode.removeChild(sub);
 }
 
 /* ---------- 交互 ---------- */
@@ -419,8 +462,8 @@ function bindQuestion(q,ctx){
     inp.focus();
   }
   if(q.t==="blank"){
-    var acts=view.querySelector("#acts");
-    if(acts&&!S.shown)acts.innerHTML='<button class="btn" id="submitBlank">提交答案</button><span class="spacer"></span>';
+    var acts=view.querySelector("#extra");
+    if(acts&&!S.shown)acts.innerHTML='<div class="acts"><button class="btn" id="submitBlank">提交答案</button></div>';
     var sb=view.querySelector("#submitBlank");
     if(sb)sb.addEventListener("click",function(){submitBlank(q,ctx);});
   }
@@ -446,37 +489,21 @@ function isCorrect(q,v){
 function judge(q,ctx){
   if(S.shown)return;
   S.shown=true;
-  var ok=isCorrect(q,S.picked);
-  var fb=view.querySelector("#fb");
-  var opts=view.querySelectorAll("[data-opt]");
-  var correctVal=(q.t==="judge")?!!q.a:q.a;
-  for(var i=0;i<opts.length;i++){
-    var raw=opts[i].getAttribute("data-opt");
-    var val=(q.t==="judge")?(raw==="1"):Number(raw);
-    opts[i].disabled=true;
-    if(val===correctVal)opts[i].classList.add("is-right");
-    if(val===S.picked&&!ok){opts[i].classList.remove("is-right");opts[i].classList.add("is-wrong");}
-  }
-  var inp=view.querySelector("#blankIn");
-  if(inp){inp.disabled=true;inp.classList.add(ok?"is-right":"is-wrong");}
-  fb.innerHTML='<div class="fb '+(ok?"ok":"no")+'">'+(ok?"<b>答对了</b>":"<b>答错了</b>")+
-    '<div class="ans">正确答案：'+answerHTML(q)+"</div></div>";
   if(ctx==="practice"){
-    var last=S.i>=S.list.length-1;
-    view.querySelector("#acts").innerHTML=
-      '<button class="btn" id="nextQ">'+(last?"看结果":"下一题")+'</button>'+
-      '<span class="spacer"></span>'+
-      '<span class="bar-meta">还有 '+(S.list.length-S.i-1)+' 题</span>';
-    view.querySelector("#nextQ").addEventListener("click",function(){
-      if(last){S.view="done";render();}else{S.i++;S.picked=null;S.shown=false;render();}
-    });
-  }else{
-    S.answers[S.i]=S.picked;
-    var a=view.querySelector("#acts");
-    if(a)a.innerHTML='<button class="btn ghost" id="nextE">下一题</button><span class="spacer"></span>';
-    var ne=view.querySelector("#nextE");
-    if(ne)ne.addEventListener("click",function(){examGo(S.i+1);});
+    S.pr[S.i]=S.picked;
+    paintPractice(q,isCorrect(q,S.picked));
+    return;
   }
+  /* 考试：只记录，不透露对错 */
+  S.answers[S.i]=S.picked;
+  var opts=view.querySelectorAll("[data-opt]");
+  for(var i=0;i<opts.length;i++){opts[i].disabled=true;}
+  var inp=view.querySelector("#blankIn");
+  if(inp)inp.disabled=true;
+  var a=view.querySelector("#acts");
+  if(a)a.innerHTML='<button class="btn ghost" id="nextE">下一题</button><span class="spacer"></span>';
+  var ne=view.querySelector("#nextE");
+  if(ne)ne.addEventListener("click",function(){examGo(S.i+1);});
 }
 
 /* ---------- 练习完成 ---------- */
@@ -650,6 +677,7 @@ function bindPractice(){
   document.getElementById("startPractice").addEventListener("click",function(){
     var pool=range==="all"?DATA.slice():byType(range);
     S.list=S.mode==="shuffle"?shuffle(pool):pool;
+    S.pr={};
     S.i=0;S.picked=null;S.shown=false;S.view="run";render();
   });
 }
