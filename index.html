@@ -689,7 +689,9 @@ document.addEventListener("click",function(e){
   var g=e.target.closest("[data-go]");
   if(!g)return;
   e.preventDefault();
-  location.hash=g.getAttribute("data-go");
+  var h=g.getAttribute("data-go");
+  if(location.hash===h){route();}
+  else{location.hash=h;}
 });
 window.addEventListener("hashchange",route);
 
